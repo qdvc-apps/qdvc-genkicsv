@@ -1,6 +1,6 @@
 # 元気CSV — Requirements
 
-Status: **draft for review** (2026-12-01; Q1–Q4 decided the same day). Items marked **[Proposed]** are
+Status: **agreed** (2026-12-01; Q1–Q4 decided the same day). The macOS app implements it, except for the items listed under "Not yet" in `mac/README.md`. The file format is specified in `docs/FILE_FORMAT.md`. Items marked **[Proposed]** are
 defaults chosen by the assistant where the brief was silent; items marked
 **[Decided]** were confirmed by the project owner. Anything here can change
 until the macOS build starts.
@@ -165,9 +165,9 @@ values are then flagged.
 
 ## 7. The sidecar file
 
-**[Proposed]** JSON, UTF-8, two-space indent, keys in a fixed order so it
-diffs cleanly in Git. A sketch (the full format will be documented in
-`docs/FILE_FORMAT.md` and enforced by tests):
+**[Proposed]** JSON, UTF-8, two-space indent, keys in alphabetical order
+and defaults left out, so it diffs cleanly in Git. A sketch (the full format
+is in `docs/FILE_FORMAT.md`, enforced by tests):
 
 ```json
 {
@@ -191,6 +191,9 @@ diffs cleanly in Git. A sketch (the full format will be documented in
   ]
 }
 ```
+
+**[Proposed] Sort, filter and clustering** apply when they change, not
+after every edit, so an edited row doesn't jump away while you work on it.
 
 **[Proposed] When the CSV changes outside the app:** columns are matched by
 title. A column the sidecar doesn't know becomes Any; a sidecar column

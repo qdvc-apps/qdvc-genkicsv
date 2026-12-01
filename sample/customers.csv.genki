@@ -1,0 +1,95 @@
+{
+  "columns" : [
+    {
+      "highlightDuplicates" : true,
+      "label" : "Customer ID",
+      "name" : "customer_id",
+      "notNull" : true,
+      "type" : "number",
+      "width" : 96
+    },
+    {
+      "categories" : [
+        "Copenhagen",
+        "Stockholm",
+        "Oslo"
+      ],
+      "label" : "Sales region",
+      "name" : "sales_region",
+      "type" : "categorical"
+    },
+    {
+      "label" : "Full name",
+      "name" : "full_name",
+      "notNull" : true,
+      "type" : "text",
+      "width" : 160
+    },
+    {
+      "display" : {
+        "count" : 3,
+        "mode" : "preview"
+      },
+      "label" : "Favourite order",
+      "name" : "favourite_order",
+      "of" : "text",
+      "type" : "list",
+      "width" : 240
+    },
+    {
+      "colourScale" : "redYellowGreen",
+      "format" : {
+        "decimals" : 2,
+        "thousandsSeparator" : true
+      },
+      "highlightEmpty" : true,
+      "label" : "Spend (DKK)",
+      "name" : "spend",
+      "type" : "number"
+    },
+    {
+      "label" : "Joined",
+      "name" : "joined",
+      "type" : "date"
+    },
+    {
+      "label" : "Last contact",
+      "name" : "last_contact",
+      "type" : "datetime",
+      "width" : 200
+    },
+    {
+      "display" : {
+        "mode" : "max"
+      },
+      "label" : "Case notes",
+      "name" : "notes",
+      "type" : "caseNotes",
+      "width" : 300
+    }
+  ],
+  "genkicsv" : 1,
+  "queries" : [
+    {
+      "name" : "Spend by region",
+      "sql" : "SELECT sales_region, COUNT(*) AS customers, ROUND(SUM(spend), 2) AS total\nFROM sheet\nGROUP BY sales_region\nORDER BY total DESC"
+    },
+    {
+      "name" : "Every favourite item",
+      "sql" : "SELECT full_name, value AS item\nFROM sheet, json_each(sheet.favourite_order)\nORDER BY item"
+    },
+    {
+      "name" : "Contacted in the last 30 days",
+      "sql" : "SELECT full_name, last_contact\nFROM sheet\nWHERE last_contact >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-30 days')\nORDER BY last_contact DESC"
+    }
+  ],
+  "view" : {
+    "cluster" : "sales_region",
+    "sort" : [
+      {
+        "ascending" : true,
+        "column" : "full_name"
+      }
+    ]
+  }
+}
