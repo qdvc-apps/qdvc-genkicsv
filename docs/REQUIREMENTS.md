@@ -1,6 +1,6 @@
 # 元気CSV — Requirements
 
-Status: **draft for review** (2026-12-01; Q2–Q4 decided the same day). Items marked **[Proposed]** are
+Status: **draft for review** (2026-12-01; Q1–Q4 decided the same day). Items marked **[Proposed]** are
 defaults chosen by the assistant where the brief was silent; items marked
 **[Decided]** were confirmed by the project owner. Anything here can change
 until the macOS build starts.
@@ -224,16 +224,17 @@ tool doesn't silently lose its settings.
 
 An isometric square sheet of tiles alternating white and pastels, with 元気
 floating above it, adapted to each platform as in the Progress apps
-(`qdvc-progress-mac` and `qdvc-progress-gtk4`). Six drafts are in
-`design/icon-options/` (see its README). The chosen option becomes
-`tools/make_icon.py`, with hand-tuned artwork for 16 and 32 px, where the
-lettering can't be read at full-icon scale, and a GNOME symbolic icon.
+(`qdvc-progress-mac` and `qdvc-progress-gtk4`). **[Decided]** Design E2
+from the review in `design/icon-options/`: A's pale sky tile over B's raised
+tiles, lettering in `#5E6385`. `tools/make_icon.py` draws it for macOS and
+GNOME, with separate artwork for 16 and 32 px and a GNOME symbolic icon
+(see `design/icon/README.md`).
 
 ## 10. Decisions and open questions
 
 | | Question | Answer |
 | --- | --- | --- |
-| Q1 | Which icon option? | **Open.** After the first four drafts, the owner asked for A with B's raised tiles and lighter lettering: drafts E1 and E2. |
+| Q1 | Which icon option? | **Decided:** E2, which the owner asked for after the first four drafts: A with B's raised tiles and lighter lettering (section 9). |
 | Q2 | What happens to a value that doesn't fit its column's type, or an empty value in a NOT NULL column? | **Decided:** edits are rejected; existing invalid values are kept and flagged (section 4). |
 | Q3 | How are Date and Datetime values written in the CSV? | **Decided:** ISO 8601, with two datetime types: with a UTC offset, and without a time zone (section 4). |
 | Q4 | What is the sheet's table called in SQL, and can queries reach other sheets? | **Decided:** always `sheet`; one sheet per query for now (section 6). |

@@ -15,13 +15,13 @@ and deleting the sidecar loses nothing but the extras.
 
 ## Status
 
-Planning. The requirements, with the decisions made so far, are in
-[docs/REQUIREMENTS.md](docs/REQUIREMENTS.md); app icon drafts are in
-[design/icon-options/](design/icon-options/).
+Planning done; the macOS app is next. The requirements and decisions are
+in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md); the app icon is in
+[design/icon/](design/icon/) (macOS copy in `mac/Resources/`).
 
 Roadmap:
 
-1. Requirements and app icon (in progress).
+1. Requirements and app icon (done).
 2. Native macOS app (Swift, SwiftUI and AppKit).
 3. To be decided (a GTK 4 edition is planned for the icon already).
 
@@ -29,8 +29,12 @@ Roadmap:
 
 ```
 docs/REQUIREMENTS.md          what the app does, decisions and open questions
-design/icon-options/          icon drafts for review (SVG + overview sheets)
-tools/make_icon_options.py    draws the icon drafts (needs rsvg-convert)
+mac/                          the macOS app (so far: Resources/AppIcon.{svg,icns})
+design/icon/                  the app icon: GNOME hicolor set, small-size masters, preview
+design/icon-options/          the drafts from the icon review (E2 was chosen)
+tools/make_icon.py            draws the app icon for macOS and GNOME (needs rsvg-convert)
+tools/make_icon_options.py    redraws the review drafts
+tools/iconkit.py              drawing code shared by the two
 tools/extract_glyphs.py       one-off: 元気 outlines from Noto CJK → tools/icon_glyphs.json
 cursed-knowledge-reports/     reports for qdvc-cursed-knowledge, when there are any
 ```

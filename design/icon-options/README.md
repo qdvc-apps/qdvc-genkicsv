@@ -1,5 +1,8 @@
 # App icon drafts
 
+**E2 was chosen** (2026-12-01); the real icon is in [`../icon/`](../icon/). These
+drafts are kept as the record of the review.
+
 Every draft shows the same subject: an isometric square sheet of tiles,
 alternating white and pastels, with 元気 floating above it. Each comes in two
 versions, adapted to each platform as in the Progress apps:
@@ -24,6 +27,7 @@ each at 256, 64, 32 and 16 px on light and dark backgrounds. None of the
 drafts is legible at 16 px; the chosen one gets hand-tuned 16 and 32 px
 artwork (and a GNOME symbolic icon) when it becomes `tools/make_icon.py`.
 
-Regenerate with `python3 tools/make_icon_options.py` (needs `rsvg-convert`;
+Regenerate with `python3 tools/make_icon_options.py` (drawing code shared with
+the real icon in `tools/iconkit.py`) (needs `rsvg-convert`;
 Pillow for the overview sheets). PNG renders go to `png/`, which is not
 committed.
