@@ -14,8 +14,19 @@
         "Stockholm",
         "Oslo"
       ],
+      "categoryColours" : {
+        "Copenhagen" : "#BDEBD3",
+        "Oslo" : "#FFD2B3",
+        "Stockholm" : "#BEDDFB"
+      },
       "label" : "Sales region",
       "name" : "sales_region",
+      "type" : "categorical"
+    },
+    {
+      "categoriesFrom" : "sales_region",
+      "label" : "Delivery region",
+      "name" : "delivery_region",
       "type" : "categorical"
     },
     {

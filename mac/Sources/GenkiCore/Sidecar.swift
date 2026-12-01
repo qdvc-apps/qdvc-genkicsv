@@ -125,6 +125,11 @@ public struct ColumnSpec: Equatable {
     public var notNull = false
     /// Categorical columns: the categories, in order.
     public var categories: [String] = []
+    /// Categorical columns: take the categories (and their colours) from
+    /// another Categorical column, by name, instead of `categories`.
+    public var categoriesFrom: String?
+    /// Categorical columns: category → colour, as `#RRGGBB`.
+    public var categoryColours: [String: String] = [:]
     /// Number columns: decimal places to show (nil: as stored).
     public var decimals: Int?
     /// Number columns: show thousands separators.
@@ -150,7 +155,7 @@ public struct ColumnSpec: Equatable {
 
 extension ColumnSpec: Codable {
     enum CodingKeys: String, CodingKey {
-        case name, label, type, of, notNull, categories, format, display, colourScale
+        case name, label, type, of, notNull, categories, categoriesFrom, categoryColours, format, display, colourScale
         case highlightDuplicates, highlightEmpty, width
     }
 
@@ -177,6 +182,8 @@ extension ColumnSpec: Codable {
         type = t
         notNull = try c.decodeIfPresent(Bool.self, forKey: .notNull) ?? false
         categories = try c.decodeIfPresent([String].self, forKey: .categories) ?? []
+        categoriesFrom = try c.decodeIfPresent(String.self, forKey: .categoriesFrom)
+        categoryColours = try c.decodeIfPresent([String: String].self, forKey: .categoryColours) ?? [:]
         if let format = try c.decodeIfPresent(FormatSetting.self, forKey: .format) {
             decimals = format.decimals
             thousandsSeparator = format.thousandsSeparator ?? false
@@ -200,7 +207,11 @@ extension ColumnSpec: Codable {
         try c.encode(type.code, forKey: .type)
         if let k = type.elementKind { try c.encode(k, forKey: .of) }
         if notNull { try c.encode(true, forKey: .notNull) }
-        if type == .categorical || !categories.isEmpty { try c.encode(categories, forKey: .categories) }
+        if (type == .categorical && categoriesFrom == nil) || !categories.isEmpty {
+            try c.encode(categories, forKey: .categories)
+        }
+        try c.encodeIfPresent(categoriesFrom, forKey: .categoriesFrom)
+        if !categoryColours.isEmpty { try c.encode(categoryColours, forKey: .categoryColours) }
         if decimals != nil || thousandsSeparator {
             try c.encode(FormatSetting(decimals: decimals, thousandsSeparator: thousandsSeparator ? true : nil),
                          forKey: .format)

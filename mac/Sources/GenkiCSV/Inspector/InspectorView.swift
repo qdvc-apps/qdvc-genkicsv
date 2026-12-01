@@ -27,7 +27,7 @@ struct InspectorView: View {
             Divider()
             switch model.inspectorTab {
             case .column: ColumnInspector(model: model, actions: actions)
-            case .view: ViewInspector(model: model)
+            case .view: ViewInspector(model: model, settings: AppSettings.shared)
             case .queries: QueryInspector(model: model, actions: actions)
             }
         }
@@ -59,7 +59,7 @@ struct ColumnInspector: View {
 
     var body: some View {
         if let column = model.selectedColumn, column < model.columnCount {
-            if model.isGenki, let spec = model.spec(column) {
+            if model.isGenki, let spec = model.storedSpec(column) {
                 ColumnForm(model: model, column: column, spec: spec, actions: actions).id(column)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
@@ -166,7 +166,6 @@ struct ColumnForm: View {
     @State private var name = ""
     @State private var label = ""
     @State private var nameProblem: String?
-    @State private var categories = ""
 
     var body: some View {
         Form {
@@ -207,17 +206,7 @@ struct ColumnForm: View {
             }
 
             if spec.type == .categorical {
-                Section("Categories") {
-                    TextEditor(text: $categories)
-                        .font(.body)
-                        .frame(minHeight: 90)
-                    HStack {
-                        Text("One per line, in order.").font(.caption).foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Apply") { applyCategories() }
-                            .disabled(categoryList == spec.categories)
-                    }
-                }
+                CategoriesSection(model: model, column: column, spec: spec)
             }
 
             if spec.type.isCollection {
@@ -285,7 +274,9 @@ struct ColumnForm: View {
 
     // MARK: Bindings that write only real changes
 
-    private var current: ColumnSpec { model.spec(column) ?? spec }
+    /// The stored settings (not the effective ones: an inherited list of
+    /// categories must not be copied into this column's own settings).
+    private var current: ColumnSpec { model.storedSpec(column) ?? spec }
 
     private func bind<T: Equatable>(_ keyPath: WritableKeyPath<ColumnSpec, T>) -> Binding<T> {
         Binding(
@@ -338,17 +329,9 @@ struct ColumnForm: View {
 
     // MARK: Text fields
 
-    private var categoryList: [String] {
-        var seen = Set<String>()
-        return categories.split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && seen.insert($0).inserted }
-    }
-
     private func load() {
         name = spec.name
         label = spec.label
-        categories = spec.categories.joined(separator: "\n")
         nameProblem = nil
     }
 
@@ -363,23 +346,37 @@ struct ColumnForm: View {
         model.updateSpec(column, updated, action: "Change Label")
     }
 
-    private func applyCategories() {
-        var updated = current
-        updated.categories = categoryList
-        model.updateSpec(column, updated, action: "Change Categories")
-    }
 }
 
 // MARK: - View
 
 struct ViewInspector: View {
     @ObservedObject var model: SheetModel
+    @ObservedObject var settings: AppSettings
 
     var body: some View {
         Form {
             Section("Sort") {
+                if settings.sortingRearrangesRows {
+                    Text("Sorting rearranges the rows in the file, and is saved with it (Settings ▸ General).")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if model.columnCount > 0 {
+                        Menu("Sort Rows By") {
+                            ForEach(0..<model.columnCount, id: \.self) { c in
+                                Menu(model.heading(c)) {
+                                    Button("Ascending") { model.sortRows(by: [SortSpec(column: c, ascending: true)]) }
+                                    Button("Descending") { model.sortRows(by: [SortSpec(column: c, ascending: false)]) }
+                                }
+                            }
+                        }
+                    }
+                }
                 if model.view.sort.isEmpty {
-                    Text("In file order. Right-click a column heading to sort.").foregroundStyle(.secondary)
+                    if !settings.sortingRearrangesRows {
+                        Text("In file order. Right-click a column heading to sort.").foregroundStyle(.secondary)
+                    }
                 } else {
                     ForEach(Array(model.view.sort.enumerated()), id: \.offset) { k, sort in
                         HStack {
@@ -396,7 +393,7 @@ struct ViewInspector: View {
                         }
                     }
                 }
-                if model.columnCount > 0 {
+                if model.columnCount > 0 && !settings.sortingRearrangesRows {
                     Menu("Then Sort By") {
                         ForEach(0..<model.columnCount, id: \.self) { c in
                             Button(model.heading(c)) {

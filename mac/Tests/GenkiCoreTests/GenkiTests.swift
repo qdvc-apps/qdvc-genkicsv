@@ -238,6 +238,98 @@ final class GenkiTests: XCTestCase {
         XCTAssertEqual(ViewState(settings: settings, sheet: sheet).cluster, 1)
     }
 
+    // MARK: Categories
+
+    /// customers, plus a `home_region` column that inherits sales_region's categories.
+    func withHomeRegion() throws -> Sheet {
+        var sheet = try converted()
+        sheet.genki!.columns[1].type = .categorical
+        sheet.genki!.columns[1].categories = ["Copenhagen", "Stockholm"]
+        sheet.genki!.columns[1].categoryColours = ["Copenhagen": "#BDEBD3"]
+        sheet.insertColumn(sheet.newColumn(title: "home_region"), at: 4)
+        sheet.genki!.columns[4].type = .categorical
+        sheet.genki!.columns[4].categoriesFrom = "sales_region"
+        sheet.setValue("Oslo", row: 0, column: 4)
+        sheet.setValue("Stockholm", row: 1, column: 4)
+        return sheet
+    }
+
+    func testInheritedCategories() throws {
+        var sheet = try withHomeRegion()
+        XCTAssertEqual(sheet.spec(4)?.categories, ["Copenhagen", "Stockholm"])
+        XCTAssertEqual(sheet.spec(4)?.categoryColours, ["Copenhagen": "#BDEBD3"])
+        XCTAssertEqual(sheet.storedSpec(4)?.categories, [], "the stored settings don't copy the list")
+        XCTAssertEqual(sheet.categorySource(4).owner, 1)
+        XCTAssertEqual(sheet.categoryDependents(of: 1), [4])
+        let issues = ColumnAnalysis.analyse(sheet, column: 4).issues
+        XCTAssertEqual(Set(issues.keys), [0], "Oslo isn't a category of sales_region")
+
+        // A chain resolves to its end; a loop or a missing source gives no categories.
+        sheet.insertColumn(sheet.newColumn(title: "billing_region"), at: 5)
+        sheet.genki!.columns[5].type = .categorical
+        sheet.genki!.columns[5].categoriesFrom = "home_region"
+        XCTAssertEqual(sheet.categorySource(5).owner, 1)
+        XCTAssertEqual(sheet.spec(5)?.categories, ["Copenhagen", "Stockholm"])
+        sheet.genki!.columns[1].categoriesFrom = "billing_region"
+        XCTAssertNil(sheet.categorySource(4).owner)
+        XCTAssertNotNil(sheet.categorySource(4).problem)
+        XCTAssertEqual(sheet.spec(4)?.categories, [])
+        sheet.genki!.columns[1].categoriesFrom = "nowhere"
+        XCTAssertEqual(sheet.categorySource(1).problem, "“nowhere” isn't a column of this sheet.")
+    }
+
+    func testRenamingAColumnUpdatesReferences() throws {
+        var sheet = try withHomeRegion()
+        sheet.genki!.view = ViewSettings(sort: [SortRule(column: "sales_region", ascending: true)],
+                                         filter: [FilterRule(column: "sales_region", op: .equals, value: "Oslo")],
+                                         cluster: "sales_region")
+        sheet.setTitle("region", column: 1)
+        XCTAssertEqual(sheet.storedSpec(4)?.categoriesFrom, "region")
+        XCTAssertEqual(sheet.genki?.view.sort.first?.column, "region")
+        XCTAssertEqual(sheet.genki?.view.filter.first?.column, "region")
+        XCTAssertEqual(sheet.genki?.view.cluster, "region")
+        XCTAssertEqual(sheet.spec(4)?.categories, ["Copenhagen", "Stockholm"])
+    }
+
+    func testCategorySettingsRoundTrip() throws {
+        let sheet = try withHomeRegion()
+        let data = try XCTUnwrap(try sheet.sidecarData())
+        let json = String(decoding: data, as: UTF8.self)
+        XCTAssertTrue(json.contains("\"categoriesFrom\" : \"sales_region\""))
+        XCTAssertTrue(json.contains("\"Copenhagen\" : \"#BDEBD3\""))
+        let reloaded = try Sheet.load(csv: try sheet.csvData(), sidecar: data)
+        XCTAssertEqual(reloaded.storedSpec(4)?.categoriesFrom, "sales_region")
+        XCTAssertEqual(reloaded.spec(4)?.categoryColours, ["Copenhagen": "#BDEBD3"])
+        XCTAssertEqual(try reloaded.sidecarData(), data)
+    }
+
+    func testHexColours() {
+        XCTAssertEqual(RGB(hexString: "#BDEBD3")?.hexString, "#BDEBD3")
+        XCTAssertEqual(RGB(hexString: "ff0000"), RGB(1, 0, 0))
+        XCTAssertNil(RGB(hexString: "#12345"))
+        XCTAssertNil(RGB(hexString: "#GG0000"))
+        XCTAssertTrue(Display.categoryPalette.allSatisfy { RGB(hexString: $0) != nil })
+        var spec = ColumnSpec(name: "c")
+        spec.type = .categorical
+        spec.categoryColours = ["a": "#FF0000"]
+        XCTAssertEqual(Display.categoryColour("a", spec: spec), RGB(1, 0, 0))
+        XCTAssertNil(Display.categoryColour("b", spec: spec))
+    }
+
+    // MARK: Sorting rows in the file
+
+    func testPermutingRowsKeepsTheirText() throws {
+        var sheet = try converted()
+        let order = SheetLayout.sorted(Array(0..<sheet.rowCount), in: sheet, by: [SortSpec(column: 2, ascending: true)])
+        XCTAssertEqual(order, [0, 1, 3, 2, 4])
+        sheet.permuteRows(order)
+        let lines = String(decoding: try sheet.csvData(), as: UTF8.self).split(separator: "\n")
+        XCTAssertEqual(lines.dropFirst().map { String($0.split(separator: ",")[2]) },
+                       ["Alice Bob", "Astrid Lundberg", "Henrik Eriksen", "John Smith", "Sean O'Hara"])
+        XCTAssertTrue(lines.contains(#"3,Copenhagen,John Smith,"[""Flat white"",""Croissant""]""#),
+                      "unedited rows are written back exactly")
+    }
+
     // MARK: Column edits
 
     func testColumnRemoveAndRestore() throws {

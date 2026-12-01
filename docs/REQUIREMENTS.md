@@ -233,6 +233,23 @@ tiles, lettering in `#5E6385`. `tools/make_icon.py` draws it for macOS and
 GNOME, with separate artwork for 16 and 32 px and a GNOME symbolic icon
 (see `design/icon/README.md`).
 
+## 9a. Added after the first macOS build (2026-12-01)
+
+- **[Decided]** A Settings window: sorting does or doesn't rearrange the
+  rows in the CSV file (default: doesn't); each data type uses the app-wide
+  sans-serif, serif or monospace font; those three fonts can be chosen or
+  reset to the system's; 元気CSV headings show the column name, the label,
+  or both (default: both).
+- **[Decided]** Each category can have a colour.
+- **[Decided]** A Categorical column can use another Categorical column's
+  categories instead of its own.
+- **[Proposed]** Numbers, dates and times default to monospace, other types
+  to sans-serif. Renaming a category renames it in the cells of every column
+  using the list. Deleting a column whose categories others use gives them
+  their own copy. Settings are app-wide (user defaults), not per sheet.
+- The small app icon sizes use the classic `is32`/`il32` formats, after
+  qdvc-articulate's fix for garbled 16 px icons in Finder.
+
 ## 10. Decisions and open questions
 
 | | Question | Answer |

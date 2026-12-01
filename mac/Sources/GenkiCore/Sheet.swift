@@ -110,9 +110,55 @@ public struct Sheet {
         return column < fields.count ? fields[column] : ""
     }
 
-    public func spec(_ column: Int) -> ColumnSpec? {
-        guard let genki, column < genki.columns.count else { return nil }
+    /// A column's settings as stored in the sidecar (what the inspector edits).
+    public func storedSpec(_ column: Int) -> ColumnSpec? {
+        guard let genki, column >= 0, column < genki.columns.count else { return nil }
         return genki.columns[column]
+    }
+
+    /// A column's settings in effect: for a Categorical column that takes
+    /// its categories from another column, that column's categories and
+    /// colours (none, if the source can't be found).
+    public func spec(_ column: Int) -> ColumnSpec? {
+        guard var spec = storedSpec(column) else { return nil }
+        if spec.type == .categorical && spec.categoriesFrom != nil {
+            if let owner = categorySource(column).owner, let source = storedSpec(owner) {
+                spec.categories = source.categories
+                spec.categoryColours = source.categoryColours
+            } else {
+                spec.categories = []
+                spec.categoryColours = [:]
+            }
+        }
+        return spec
+    }
+
+    /// The column whose own list of categories a Categorical column uses:
+    /// itself, or the end of its `categoriesFrom` chain; or why there is none.
+    public func categorySource(_ column: Int) -> (owner: Int?, problem: String?) {
+        var visited: Set<Int> = [column]
+        var current = column
+        while let from = storedSpec(current)?.categoriesFrom {
+            guard let next = columnIndex(named: from) else {
+                return (nil, "“\(from)” isn't a column of this sheet.")
+            }
+            guard storedSpec(next)?.type == .categorical else {
+                return (nil, "“\(from)” isn't a Categorical column.")
+            }
+            guard visited.insert(next).inserted else {
+                return (nil, "These columns take their categories from each other in a loop.")
+            }
+            current = next
+        }
+        return (current, nil)
+    }
+
+    /// Categorical columns that take their categories from `column`, directly or not.
+    public func categoryDependents(of column: Int) -> [Int] {
+        guard genki != nil else { return [] }
+        return (0..<columnCount).filter { c in
+            c != column && storedSpec(c)?.categoriesFrom != nil && categorySource(c).owner == column
+        }
     }
 
     public func columnIndex(named name: String) -> Int? {
@@ -145,8 +191,27 @@ public struct Sheet {
         }
         header!.fields[column] = title
         header!.source = nil
-        genki?.columns[column].name = title
+        if genki != nil && column < genki!.columns.count {
+            genki!.columns[column].name = title
+            renameReferences(from: old, to: title)
+        }
         return old
+    }
+
+    /// Settings that name a column follow it when it's renamed: other
+    /// columns' `categoriesFrom`, and the default view's rules.
+    private mutating func renameReferences(from old: String, to new: String) {
+        guard old != new, genki != nil else { return }
+        for k in genki!.columns.indices where genki!.columns[k].categoriesFrom == old {
+            genki!.columns[k].categoriesFrom = new
+        }
+        for k in genki!.view.sort.indices where genki!.view.sort[k].column == old {
+            genki!.view.sort[k].column = new
+        }
+        for k in genki!.view.filter.indices where genki!.view.filter[k].column == old {
+            genki!.view.filter[k].column = new
+        }
+        if genki!.view.cluster == old { genki!.view.cluster = new }
     }
 
     // MARK: Rows
@@ -165,6 +230,14 @@ public struct Sheet {
         let removed = indices.map { rows[$0] }
         for index in indices.reversed() { rows.remove(at: index) }
         return removed
+    }
+
+    /// Puts the rows in a new order: row `i` becomes the old row `order[i]`.
+    /// Rows keep their original text, so the file is reordered line for line.
+    public mutating func permuteRows(_ order: [Int]) {
+        precondition(order.count == rows.count, "a permutation of every row")
+        let old = rows
+        rows = order.map { old[$0] }
     }
 
     public func emptyRecord() -> CSVRecord {

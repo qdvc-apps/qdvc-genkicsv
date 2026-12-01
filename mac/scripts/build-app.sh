@@ -110,6 +110,9 @@ if [[ $install -eq 1 ]]; then
     mkdir -p "$HOME/Applications"
     rm -rf "$HOME/Applications/元気CSV.app"
     cp -R "$app" "$HOME/Applications/"
+    # A new modification date makes Finder and the Dock drop their cached
+    # copy of the icon (as in qdvc-articulate).
+    touch "$HOME/Applications/元気CSV.app"
     echo "==> Installed to ~/Applications/元気CSV.app"
 fi
 

@@ -102,29 +102,7 @@ public enum SheetLayout {
             }
         }
 
-        let sorts = view.sort.filter { $0.column < sheet.columnCount }
-        if !sorts.isEmpty {
-            var keys: [[CellKey]] = []
-            for s in sorts {
-                let spec = sheet.spec(s.column)
-                var column = Array(repeating: CellKey.empty, count: sheet.rowCount)
-                for r in rows { column[r] = sortKey(sheet.value(r, s.column), spec: spec) }
-                keys.append(column)
-            }
-            rows.sort { a, b in
-                for (k, s) in sorts.enumerated() {
-                    let ka = keys[k][a], kb = keys[k][b]
-                    if ka == .empty || kb == .empty {
-                        if ka == kb { continue }
-                        return kb == .empty  // empty values last, whichever the direction
-                    }
-                    let r = CellKey.compare(ka, kb)
-                    if r == .orderedSame { continue }
-                    return (r == .orderedAscending) == s.ascending
-                }
-                return a < b
-            }
-        }
+        rows = sorted(rows, in: sheet, by: view.sort)
 
         guard let c = view.cluster, c < sheet.columnCount else { return rows.map { DisplayItem.row($0) } }
         let spec = sheet.spec(c)
@@ -148,6 +126,33 @@ public enum SheetLayout {
             if !collapsed { items += members.map { DisplayItem.row($0) } }
         }
         return items
+    }
+
+    /// Rows (indices into the sheet) in sort order: most significant rule
+    /// first, empty values last whichever the direction, ties in file order.
+    public static func sorted(_ rows: [Int], in sheet: Sheet, by sort: [SortSpec]) -> [Int] {
+        let sorts = sort.filter { $0.column < sheet.columnCount }
+        guard !sorts.isEmpty else { return rows }
+        var keys: [[CellKey]] = []
+        for s in sorts {
+            let spec = sheet.spec(s.column)
+            var column = Array(repeating: CellKey.empty, count: sheet.rowCount)
+            for r in rows { column[r] = sortKey(sheet.value(r, s.column), spec: spec) }
+            keys.append(column)
+        }
+        return rows.sorted { a, b in
+            for (k, s) in sorts.enumerated() {
+                let ka = keys[k][a], kb = keys[k][b]
+                if ka == .empty || kb == .empty {
+                    if ka == kb { continue }
+                    return kb == .empty
+                }
+                let r = CellKey.compare(ka, kb)
+                if r == .orderedSame { continue }
+                return (r == .orderedAscending) == s.ascending
+            }
+            return a < b
+        }
     }
 
     /// A value's sort key in its column. Plain CSV columns (and Any) sort

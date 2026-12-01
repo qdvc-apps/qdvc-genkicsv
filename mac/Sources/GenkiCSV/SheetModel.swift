@@ -89,7 +89,11 @@ final class SheetModel: ObservableObject {
     var columnCount: Int { sheet.columnCount }
     var queries: [SavedQuery] { sheet.genki?.queries ?? [] }
 
+    /// A column's settings in effect (inherited categories resolved).
     func spec(_ column: Int) -> ColumnSpec? { sheet.spec(column) }
+
+    /// A column's settings as stored: what the inspector edits.
+    func storedSpec(_ column: Int) -> ColumnSpec? { sheet.storedSpec(column) }
 
     /// What the grid's header shows for a column.
     func heading(_ column: Int) -> String { spec(column)?.title ?? sheet.title(column) }
@@ -214,6 +218,18 @@ final class SheetModel: ObservableObject {
 
     func removeColumn(at column: Int, action: String = "Delete Column") {
         guard column < sheet.columnCount else { return }
+        // Columns that take their categories from this one get their own
+        // copy first (undone together with the deletion).
+        let name = sheet.title(column)
+        let direct = (0..<sheet.columnCount).filter { $0 != column && sheet.storedSpec($0)?.categoriesFrom == name }
+        for dependent in direct {
+            if var spec = sheet.storedSpec(dependent), let effective = sheet.spec(dependent) {
+                spec.categories = effective.categories
+                spec.categoryColours = effective.categoryColours
+                spec.categoriesFrom = nil
+                updateSpec(dependent, spec, action: action)
+            }
+        }
         let removed = sheet.removeColumn(at: column)
         remapViewColumns { $0 == column ? nil : ($0 > column ? $0 - 1 : $0) }
         registerUndo(action) { $0.insertColumn(removed, at: column, action: action) }
@@ -267,18 +283,60 @@ final class SheetModel: ObservableObject {
         guard var genki = sheet.genki, column < genki.columns.count, genki.columns[column] != new else { return }
         var spec = new
         spec.name = genki.columns[column].name
-        if spec.type == .categorical, genki.columns[column].type != .categorical, spec.categories.isEmpty {
+        if spec.type == .categorical, genki.columns[column].type != .categorical, spec.categories.isEmpty,
+           spec.categoriesFrom == nil {
             spec.categories = distinctValues(column)
         }
         genki.columns[column] = spec
         setGenki(genki, action: action)
     }
 
-    /// Adds a category to a Categorical column (at the end).
+    /// The column that owns the list of categories `column` uses (itself,
+    /// or the column it inherits them from).
+    func categoryOwner(_ column: Int) -> Int? { sheet.categorySource(column).owner }
+
+    /// Adds a category (at the end) to the list a Categorical column uses,
+    /// which may be another column's.
     func addCategory(_ category: String, column: Int) {
-        guard var spec = spec(column), !spec.categories.contains(category) else { return }
+        guard let owner = categoryOwner(column), var spec = storedSpec(owner),
+              !spec.categories.contains(category) else { return }
         spec.categories.append(category)
-        updateSpec(column, spec, action: "Add Category")
+        updateSpec(owner, spec, action: "Add Category")
+    }
+
+    /// Renames a category in its owner's list, and in the cells of every
+    /// column that uses that list; returns why not, or nil.
+    func renameCategory(_ old: String, to new: String, owner: Int) -> String? {
+        let name = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard name != old else { return nil }
+        guard var spec = storedSpec(owner), let k = spec.categories.firstIndex(of: old) else { return nil }
+        if name.isEmpty { return "A category needs a name." }
+        if spec.categories.contains(name) { return "There's already a category called “\(name)”." }
+        spec.categories[k] = name
+        if let colour = spec.categoryColours.removeValue(forKey: old) { spec.categoryColours[name] = colour }
+        updateSpec(owner, spec, action: "Rename Category")
+        var cells: [CellRef: String] = [:]
+        for column in [owner] + sheet.categoryDependents(of: owner) {
+            for row in 0..<sheet.rowCount where sheet.value(row, column) == old {
+                cells[CellRef(row: row, column: column)] = name
+            }
+        }
+        setCells(cells, action: "Rename Category")
+        return nil
+    }
+
+    /// Gives the categories without a colour one from the palette.
+    func colourAllCategories(owner: Int) {
+        guard var spec = storedSpec(owner) else { return }
+        var used = Set(spec.categoryColours.values)
+        var palette = Display.categoryPalette.filter { !used.contains($0) }
+        for category in spec.categories where spec.categoryColours[category] == nil {
+            if palette.isEmpty { palette = Display.categoryPalette }
+            let colour = palette.removeFirst()
+            spec.categoryColours[category] = colour
+            used.insert(colour)
+        }
+        updateSpec(owner, spec, action: "Colour Categories")
     }
 
     /// The column's distinct non-empty values, in sort order.
@@ -352,6 +410,32 @@ final class SheetModel: ObservableObject {
         view = new
         items = SheetLayout.items(sheet, view)
         notify(.rows)
+    }
+
+    /// Sorts the way Settings says: by rearranging the rows in the file, or
+    /// (the default) only in the view.
+    func sort(_ sort: [SortSpec]) {
+        if AppSettings.shared.sortingRearrangesRows {
+            sortRows(by: sort)
+        } else {
+            setSort(sort)
+        }
+    }
+
+    /// Rearranges the rows in the file into sort order (undoable). Rows keep
+    /// their exact text, so the saved file only changes in its line order.
+    func sortRows(by sort: [SortSpec]) {
+        let order = SheetLayout.sorted(Array(0..<sheet.rowCount), in: sheet, by: sort)
+        guard order != Array(0..<sheet.rowCount) else { return }
+        permuteRows(order, action: "Sort Rows")
+    }
+
+    private func permuteRows(_ order: [Int], action: String) {
+        sheet.permuteRows(order)
+        var inverse = Array(repeating: 0, count: order.count)
+        for (k, old) in order.enumerated() { inverse[old] = k }
+        registerUndo(action) { $0.permuteRows(inverse, action: action) }
+        rowsChanged()
     }
 
     func setSort(_ sort: [SortSpec]) {

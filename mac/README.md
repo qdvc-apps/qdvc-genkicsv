@@ -28,6 +28,9 @@ the requirements in [../docs/REQUIREMENTS.md](../docs/REQUIREMENTS.md).
   in the inspector's View tab.
 - The status bar shows the size of the sheet, how many rows are shown, and
   the count, sum and average of the selection.
+- Sorting only changes the view, unless Settings ▸ General ▸ "Sorting
+  rearranges the rows in the file" is on: then it puts the rows in a new
+  order that is saved (undoable; rows keep their exact text).
 - Saving is lossless: rows you haven't edited are written back byte for
   byte, and the file keeps its encoding, delimiter and line endings. Change
   them under Sheet ▸ Text Encoding, Delimiter and Line Endings. Sheet ▸
@@ -44,6 +47,10 @@ the requirements in [../docs/REQUIREMENTS.md](../docs/REQUIREMENTS.md).
 - Types: Any, Text, Number, Date, Datetime (with time zone), Local datetime,
   Categorical (choose from a menu), List and Set (of text, numbers, dates or
   datetimes) and Case Notes (dated notes), edited in a popover.
+- Categories can each have a colour, shown as a tag in the cell, in the
+  menu and on cluster headings ("Colour All" picks pastels). Renaming a
+  category renames it in the cells too. A Categorical column can use another
+  Categorical column's list ("Same as …") instead of its own.
 - A value that doesn't fit its column is refused when you type or paste it.
   Values already in the file that don't fit get a red corner; ⌘' goes to the
   next one.
@@ -56,6 +63,16 @@ the requirements in [../docs/REQUIREMENTS.md](../docs/REQUIREMENTS.md).
 Try [`../sample/customers.csv`](../sample/), a 元気CSV data sheet with every
 column type (and one date that doesn't fit, to show the flag), and
 [`../sample/plain-example.csv`](../sample/) to try converting.
+
+**Settings** (元気CSV ▸ Settings…, ⌘,)
+
+- General: whether sorting rearranges the rows in the file (off by
+  default), and whether 元気CSV column headings show the column name, the
+  label, or both on two lines (the default).
+- Fonts: for each data type, the app-wide sans-serif, serif or monospace
+  font (numbers, dates and times are monospace by default; the rest
+  sans-serif), and which font each of the three is (or the system's: SF Pro,
+  New York, SF Mono). Settings apply to every open sheet at once.
 
 ## Requirements
 

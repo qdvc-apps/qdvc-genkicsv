@@ -22,6 +22,8 @@ final class GridViewController: NSViewController, NSTableViewDataSource, NSTable
     private let scrollView = NSScrollView()
     private let statusLabel = NSTextField(labelWithString: "")
     private var observer: UUID?
+    private var settingsObserver: NSObjectProtocol?
+    private let headerMenu = NSMenu()
 
     private var anchor: Point?
     private var cursor: Point?
@@ -63,7 +65,6 @@ final class GridViewController: NSViewController, NSTableViewDataSource, NSTable
         table.usesAlternatingRowBackgroundColors = false
         table.floatsGroupRows = true
         table.focusRingType = .none
-        let headerMenu = NSMenu()
         headerMenu.delegate = self
         table.headerView?.menu = headerMenu
 
@@ -103,6 +104,10 @@ final class GridViewController: NSViewController, NSTableViewDataSource, NSTable
     override func viewDidLoad() {
         super.viewDidLoad()
         observer = model.observe { [weak self] change in self?.modelChanged(change) }
+        settingsObserver = NotificationCenter.default.addObserver(forName: AppSettings.didChange, object: nil,
+                                                                  queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.rebuildColumns() }
+        }
         rebuildColumns()
         if !model.items.isEmpty && model.columnCount > 0 {
             let start = Point(line: firstRowLine(from: 0, step: 1) ?? 0, column: 0)
@@ -115,6 +120,15 @@ final class GridViewController: NSViewController, NSTableViewDataSource, NSTable
     private func rebuildColumns() {
         rebuilding = true
         defer { rebuilding = false }
+        let settings = AppSettings.shared
+        let twoLines = model.isGenki && settings.headerStyle == .both
+        let headerHeight: CGFloat = twoLines ? 38 : 28
+        if table.headerView?.frame.height != headerHeight {
+            let header = NSTableHeaderView(frame: NSRect(x: 0, y: 0, width: table.bounds.width, height: headerHeight))
+            header.menu = headerMenu
+            table.headerView = header
+            scrollView.tile()
+        }
         while let last = table.tableColumns.last { table.removeTableColumn(last) }
         let numbers = NSTableColumn(identifier: Self.numberColumnID)
         numbers.title = ""
@@ -124,7 +138,19 @@ final class GridViewController: NSViewController, NSTableViewDataSource, NSTable
         table.addTableColumn(numbers)
         for c in 0..<model.columnCount {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("c\(c)"))
-            column.title = model.heading(c)
+            let heading = GridHeaderCell(textCell: "")
+            column.headerCell = heading
+            if let spec = model.storedSpec(c) {
+                switch settings.headerStyle {
+                case .name: column.title = spec.name
+                case .label: column.title = spec.title
+                case .both:
+                    column.title = spec.title
+                    heading.subtitle = spec.label.isEmpty ? nil : spec.name
+                }
+            } else {
+                column.title = model.sheet.title(c)
+            }
             if let spec = model.spec(c) {
                 column.headerToolTip = spec.name + " · " + spec.type.displayName + (spec.notNull ? " · NOT NULL" : "")
             }
@@ -187,7 +213,9 @@ final class GridViewController: NSViewController, NSTableViewDataSource, NSTable
         case .group(let group):
             let view = tableView.makeView(withIdentifier: Self.groupID, owner: nil) as? GroupHeaderView
                 ?? GroupHeaderView(identifier: Self.groupID)
-            view.configure(group, column: model.view.cluster.map { model.heading($0) } ?? "")
+            let clusterSpec = model.view.cluster.flatMap { model.spec($0) }
+            view.configure(group, column: model.view.cluster.map { model.heading($0) } ?? "",
+                           colour: clusterSpec.flatMap { Display.categoryColour(group.key, spec: $0) }.map { Self.colour($0) })
             return view
         case .row(let row):
             guard let tableColumn else { return nil }
@@ -206,7 +234,9 @@ final class GridViewController: NSViewController, NSTableViewDataSource, NSTable
 
     private func configure(_ cell: GridCellView, line: Int, row: Int, column: Int) {
         cell.endEditingAppearance()
+        cell.chip = nil
         if column < 0 {
+            cell.setFont(AppSettings.systemFont(.sans, size: AppSettings.cellFontSize))
             cell.label.stringValue = String(row + 1)
             cell.label.alignment = .right
             cell.label.textColor = .secondaryLabelColor
@@ -218,6 +248,7 @@ final class GridViewController: NSViewController, NSTableViewDataSource, NSTable
         }
         let raw = model.sheet.value(row, column)
         let spec = model.spec(column)
+        cell.setFont(AppSettings.shared.cellFont(for: spec?.type))
         cell.label.stringValue = Display.text(raw, spec: spec)
         cell.label.alignment = spec?.type == .number ? .right : .left
         cell.label.textColor = .labelColor
@@ -235,11 +266,16 @@ final class GridViewController: NSViewController, NSTableViewDataSource, NSTable
                 fill = NSColor.systemRed.withAlphaComponent(0.28)
             }
             flag = analysis.issues[row]
+            cell.chip = Display.categoryColour(raw, spec: spec).map { Self.colour($0).withAlphaComponent(0.8) }
         }
         cell.fill = fill
         cell.flag = flag
         cell.isSelected = isSelected(line: line, column: column)
         cell.isCursor = cursor == Point(line: line, column: column)
+    }
+
+    static func colour(_ rgb: RGB) -> NSColor {
+        NSColor(srgbRed: rgb.r, green: rgb.g, blue: rgb.b, alpha: 1)
     }
 
     func tableView(_ tableView: NSTableView, didClick tableColumn: NSTableColumn) {
@@ -589,6 +625,7 @@ final class GridViewController: NSViewController, NSTableViewDataSource, NSTable
             item.target = self
             item.representedObject = CategoryChoice(cell: ref, value: category)
             item.state = category == current ? .on : .off
+            if let rgb = Display.categoryColour(category, spec: spec) { item.image = swatchImage(Self.colour(rgb)) }
             menu.addItem(item)
         }
         if !spec.categories.isEmpty { menu.addItem(.separator()) }
@@ -875,7 +912,7 @@ final class GridViewController: NSViewController, NSTableViewDataSource, NSTable
 
     private func sortByCursorColumn(ascending: Bool) {
         guard let column = cursor?.column else { return }
-        model.setSort([SortSpec(column: column, ascending: ascending)])
+        model.sort([SortSpec(column: column, ascending: ascending)])
     }
 
     @objc func goToNextProblem(_ sender: Any?) {

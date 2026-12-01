@@ -129,7 +129,10 @@ kept when the app saves).
 
 ### Columns
 
-Columns are matched to the CSV's header by `name`, not by position. A CSV
+Columns are matched to the CSV's header by `name`, not by position. When the
+app renames a column, it also updates `categoriesFrom` and the default view's
+rules that name it. When it deletes a column whose categories others use,
+those columns get their own copy of the list first. A CSV
 column with no settings is `any`. Settings for a name no longer in the CSV
 (renamed or deleted in another app) are kept and written back after the
 others, so nothing is lost.
@@ -141,7 +144,9 @@ others, so nothing is lost.
 | `type` | One of the types in section 3. | `any` |
 | `of` | For `list` and `set`: `text`, `number`, `date`, `datetime` or `localDatetime`. | `text` |
 | `notNull` | `true` if the column may not be empty. | `false` |
-| `categories` | For `categorical`: the categories, in order (always written for this type). | `[]` |
+| `categories` | For `categorical`: the categories, in order (always written for this type, unless `categoriesFrom` is set). | `[]` |
+| `categoriesFrom` | For `categorical`: the name of another `categorical` column whose categories (and their colours) this column uses instead of its own. It may itself use another column's; a loop, or a name that isn't a `categorical` column, gives the column no categories. | none |
+| `categoryColours` | For `categorical`: an object from category to colour, `"#RRGGBB"` (sRGB), e.g. `{"Copenhagen": "#BDEBD3"}`. Categories without an entry have no colour. | `{}` |
 | `format` | For `number`: `{"decimals": n, "thousandsSeparator": true}`, either part optional; decimals to show, rounding for display only. | as stored |
 | `display` | For collections (always written): `{"mode": "min" \| "max" \| "preview" \| "count", "count": n}`; `count` only for `preview`: how many entries to show. | `preview`, 3 |
 | `colourScale` | `greenYellowRed` or `redYellowGreen`: colours from the lowest value to the highest. | none |

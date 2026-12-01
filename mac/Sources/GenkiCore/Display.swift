@@ -16,6 +16,24 @@ public struct RGB: Equatable {
         self.init(Double((hex >> 16) & 0xFF) / 255, Double((hex >> 8) & 0xFF) / 255, Double(hex & 0xFF) / 255)
     }
 
+    /// `#RRGGBB` (or `RRGGBB`), as category colours are stored.
+    public init?(hexString: String) {
+        var s = Substring(hexString.trimmingCharacters(in: .whitespaces))
+        if s.hasPrefix("#") { s = s.dropFirst() }
+        guard s.count == 6, s.allSatisfy(\.isHexDigit), let value = UInt32(s, radix: 16) else { return nil }
+        self.init(hex: value)
+    }
+
+    /// `#RRGGBB`, upper case.
+    public var hexString: String {
+        func byte(_ x: Double) -> String {
+            let v = Int((min(1, max(0, x)) * 255).rounded())
+            let h = String(v, radix: 16, uppercase: true)
+            return h.count == 1 ? "0" + h : h
+        }
+        return "#" + byte(r) + byte(g) + byte(b)
+    }
+
     func mixed(with other: RGB, _ t: Double) -> RGB {
         if t <= 0 { return self }
         if t >= 1 { return other }
@@ -150,6 +168,18 @@ public enum Display {
             formatters[key] = formatter
         }
         return formatter.string(from: NSNumber(value: value))
+    }
+
+    // MARK: Category colours
+
+    /// Colours offered for categories: pastels, as in the app icon.
+    public static let categoryPalette = ["#BDEBD3", "#FFD2B3", "#D8CBF6", "#BEDDFB", "#FFEC9E", "#F9C6D7",
+                                         "#C9E7E3", "#E8D9C5", "#D5E8B5", "#E0E0E6"]
+
+    /// A Categorical value's colour, if its category has one.
+    public static func categoryColour(_ raw: String, spec: ColumnSpec) -> RGB? {
+        guard spec.type == .categorical, let hex = spec.categoryColours[raw] else { return nil }
+        return RGB(hexString: hex)
     }
 
     // MARK: Colour scales

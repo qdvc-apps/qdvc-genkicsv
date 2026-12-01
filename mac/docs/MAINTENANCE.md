@@ -26,8 +26,9 @@ Sources/GenkiCSV/              the AppKit + SwiftUI app
   CSVDocument.swift            NSDocument: reads and writes the CSV and its sidecar
   SheetModel.swift             one open sheet: view state, caches, undoable edits
   SheetWindowController.swift  window, toolbar, file-level commands, query results window
-  Grid/                        the grid: cell views and the controller
-  Inspector/                   SwiftUI: inspector tabs, convert sheet, collection editors
+  Grid/                        the grid: cell views, heading cell and the controller
+  Inspector/                   SwiftUI: inspector tabs, categories, convert sheet, collection editors
+  Settings/                    app-wide settings (user defaults) and the Settings window
 Tests/GenkiCoreTests/          unit tests for the core
 Resources/                     Info.plist and the app icon (from ../tools/make_icon.py)
 scripts/build-app.sh           builds and ad-hoc signs "元気CSV.app"
@@ -54,6 +55,16 @@ Liquid Glass. Swift 5 language mode (tools version 5.10).
 Generated, not drawn by hand: `python3 ../tools/make_icon.py` writes
 `Resources/AppIcon.svg` and `Resources/AppIcon.icns` (and the GNOME icons in
 `../design/icon/`). See `../design/icon/README.md`.
+
+The 16 and 32 px renditions are written in the classic formats (`is32`/`s8mk`,
+`il32`/`l8mk`: run-length-encoded RGB plus an alpha mask); larger sizes are
+PNG. Don't put PNG under `icp4`/`icp5`: Apple defines those codes as PNG,
+JPEG 2000 *or* raw RGB, and Finder's list view reads the PNG bytes as raw
+RGB, which shows as a garbled 16 px icon (found and fixed in
+[qdvc-articulate](https://github.com/qdvc-apps/qdvc-articulate/commit/6d20951f8fd74b15815335fab082ff754e0e7534)).
+Finder caches icons: `scripts/build-app.sh --install` touches the installed
+app so Finder picks up a new one; if an old one lingers, run
+`killall Finder Dock`.
 
 ## 2. How it fits together
 
@@ -90,7 +101,25 @@ Sort, filter and clustering are applied when they change, not after every
 edit, so a row you edit doesn't jump away (or vanish from a filter) while
 you work on it.
 
-### 2.3 The grid
+### 2.3 Settings
+
+`AppSettings.shared` holds the app-wide settings in the user defaults (keys
+`sortingRearrangesRows`, `headerStyle`, `fontRole.<type>`,
+`fontFamily.<role>`) and posts `AppSettings.didChange` whenever one changes;
+each grid rebuilds its columns then. Sorting goes through
+`SheetModel.sort(_:)`, which either sets the view's sort or, when the setting
+is on, permutes the rows (`Sheet.permuteRows`, undoable). A saved default
+view's sort always applies as a view.
+
+### 2.4 Categories
+
+`Sheet.storedSpec(_:)` is a column's settings as saved; `Sheet.spec(_:)` is
+what's in effect, with an inherited list of categories (`categoriesFrom`)
+resolved. Everything that draws, validates, sorts or clusters uses `spec`;
+the inspector edits `storedSpec`, so an inherited list is never copied into
+a column's own settings.
+
+### 2.5 The grid
 
 An `NSTableView` (view-based) with AppKit's row selection turned off. The
 controller keeps a cell cursor and an anchor (the selection is the rectangle
